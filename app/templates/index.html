@@ -54,21 +54,147 @@
 
   <!-- Main content -->
   <main id="content" class="content">
-    <section class="controls">
-      <button id="micToggle" class="mic idle" aria-pressed="false">
-        <svg class="mic-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v5a3 3 0 0 0 3 3Z" fill="currentColor"/>
-          <path d="M5 11a7 7 0 0 0 14 0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-          <path d="M12 18v3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-        </svg>
-        <span id="micLabel">Start Speaking</span>
-      </button>
-      <small id="llmStatus" class="status"></small>
-    </section>
+    <!-- Workspace Navigation -->
+    <nav class="workspace-nav">
+      <button id="voiceWorkspaceBtn" class="workspace-btn active" data-workspace="voice">Voice Agent</button>
+      <button id="resumeWorkspaceBtn" class="workspace-btn" data-workspace="resume">Resume Optimizer</button>
+    </nav>
 
-    <section id="chat" class="chat">
-      <div id="chatMessages" class="messages"></div>
-    </section>
+    <!-- Voice Agent Workspace -->
+    <div id="voiceWorkspace" class="workspace active">
+      <section class="controls">
+        <button id="micToggle" class="mic idle" aria-pressed="false">
+          <svg class="mic-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v5a3 3 0 0 0 3 3Z" fill="currentColor"/>
+            <path d="M5 11a7 7 0 0 0 14 0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            <path d="M12 18v3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          <span id="micLabel">Start Speaking</span>
+        </button>
+        <small id="llmStatus" class="status"></small>
+      </section>
+
+      <section id="chat" class="chat">
+        <div id="chatMessages" class="messages"></div>
+      </section>
+    </div>
+
+    <!-- Resume Optimizer Workspace -->
+    <div id="resumeWorkspace" class="workspace">
+      <div class="resume-optimizer-container">
+        <div class="upload-section">
+          <h2>Resume Optimizer</h2>
+          <p class="muted">Upload your resume and job description for AI-powered analysis and optimization</p>
+          
+          <!-- Resume Upload -->
+          <div class="file-upload-container">
+            <div id="resumeDropzone" class="dropzone">
+              <div class="dropzone-content">
+                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" stroke="currentColor" stroke-width="2"/>
+                  <polyline points="14,2 14,8 20,8" stroke="currentColor" stroke-width="2"/>
+                  <line x1="16" y1="13" x2="8" y2="13" stroke="currentColor" stroke-width="2"/>
+                  <line x1="16" y1="17" x2="8" y2="17" stroke="currentColor" stroke-width="2"/>
+                  <polyline points="10,9 9,9 8,9" stroke="currentColor" stroke-width="2"/>
+                </svg>
+                <h3>Drop your resume here</h3>
+                <p>or click to browse (PDF, DOCX, DOC)</p>
+                <input id="resumeFileInput" type="file" accept=".pdf,.docx,.doc" hidden />
+              </div>
+            </div>
+            <div id="uploadStatus" class="upload-status"></div>
+          </div>
+
+          <!-- Job Description -->
+          <div class="job-description-container">
+            <label for="jobTitle">Job Title</label>
+            <input type="text" id="jobTitle" placeholder="e.g., Senior Software Engineer" />
+            
+            <label for="jobDescription">Job Description</label>
+            <textarea id="jobDescription" placeholder="Paste the job description here..." rows="6"></textarea>
+            <div class="word-count">
+              <span id="wordCount">0</span> words (minimum 50 words required)
+            </div>
+          </div>
+
+          <!-- User ID Input -->
+          <div class="user-id-container">
+            <label for="userId">User ID</label>
+            <input type="text" id="userId" placeholder="Enter your user ID" />
+          </div>
+
+          <!-- Analyze Button -->
+          <button id="analyzeBtn" class="btn analyze-btn" disabled>
+            <span id="analyzeBtnText">Analyze Resume</span>
+            <div id="analyzeSpinner" class="spinner" style="display: none;"></div>
+          </button>
+        </div>
+
+        <!-- Results Section -->
+        <div id="resultsSection" class="results-section" style="display: none;">
+          <h3>Analysis Results</h3>
+          
+          <!-- ATS Score -->
+          <div class="ats-score-container">
+            <div class="score-circle">
+              <svg class="score-ring" width="120" height="120">
+                <circle class="score-ring-bg" cx="60" cy="60" r="54" fill="none" stroke="#e2e8f0" stroke-width="8"/>
+                <circle class="score-ring-progress" cx="60" cy="60" r="54" fill="none" stroke="#3b82f6" stroke-width="8" 
+                        stroke-dasharray="339.292" stroke-dashoffset="339.292" transform="rotate(-90 60 60)"/>
+              </svg>
+              <div class="score-text">
+                <span id="atsScore">0</span>
+                <span class="score-label">ATS Score</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Summary -->
+          <div class="summary-container">
+            <h4>Summary</h4>
+            <p id="analysisSummary"></p>
+          </div>
+
+          <!-- Insights Tabs -->
+          <div class="insights-tabs">
+            <div class="tab-navigation">
+              <button class="tab-btn active" data-tab="gaps">Key Gaps</button>
+              <button class="tab-btn" data-tab="strengths">Key Strengths</button>
+              <button class="tab-btn" data-tab="recommendations">Recommendations</button>
+              <button class="tab-btn" data-tab="optimized">Optimized Resume</button>
+              <button class="tab-btn" data-tab="cover-letter">Cover Letter</button>
+            </div>
+            
+            <div class="tab-content">
+              <div id="gapsTab" class="tab-panel active">
+                <ul id="gapsList" class="insight-list"></ul>
+              </div>
+              
+              <div id="strengthsTab" class="tab-panel">
+                <ul id="strengthsList" class="insight-list"></ul>
+              </div>
+              
+              <div id="recommendationsTab" class="tab-panel">
+                <ul id="recommendationsList" class="insight-list"></ul>
+              </div>
+              
+              <div id="optimizedTab" class="tab-panel">
+                <div id="optimizedResume" class="text-content"></div>
+                <button id="copyOptimizedBtn" class="btn small">Copy to Clipboard</button>
+              </div>
+              
+              <div id="coverLetterTab" class="tab-panel">
+                <div id="coverLetter" class="text-content"></div>
+                <button id="copyCoverLetterBtn" class="btn small">Copy to Clipboard</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Error Display -->
+        <div id="errorDisplay" class="error-display" style="display: none;"></div>
+      </div>
+    </div>
 
     <audio id="agentAudio" preload="auto" hidden></audio>
   </main>
@@ -94,6 +220,9 @@
           <label>Murf API Key<input id="keyMurf" type="password" placeholder="MURF_API_KEY"/></label>
           <label>Tavily API Key<input id="keyTavily" type="password" placeholder="TAVILY_API_KEY"/></label>
           <label>OpenWeather API Key<input id="keyOW" type="password" placeholder="OPENWEATHER_API_KEY"/></label>
+          <label>OpenAI API Key<input id="keyOpenAI" type="password" placeholder="OPENAI_API_KEY"/></label>
+          <label>Supabase URL<input id="keySupabaseUrl" type="text" placeholder="SUPABASE_URL"/></label>
+          <label>Supabase Service Key<input id="keySupabaseKey" type="password" placeholder="SUPABASE_SERVICE_ROLE_KEY"/></label>
         </div>
       </div>
       <div class="modal-footer">

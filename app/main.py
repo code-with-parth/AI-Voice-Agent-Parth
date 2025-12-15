@@ -21,6 +21,9 @@ from services.murf_ws_service import MurfWebSocketStreamer
 from services.llm_service import GeminiClient 
 from services.web_search_service import TavilySearch
 from services.weather_service import OpenWeather
+from services.supabase_service import SupabaseService
+from services.file_processor_service import FileProcessorService
+from services.openai_service import OpenAIService
 from schemas.tts import ( 
     TextToSpeechRequest,
     TextToSpeechResponse,
@@ -28,6 +31,12 @@ from schemas.tts import (
     ChatResponse,
     SimpleTranscriptionResponse,
     ChatTextRequest,
+)
+from schemas.resume import (
+    ResumeAnalysisRequest,
+    ResumeAnalysisResponse,
+    AnalysisRecord,
+    AnalysisListResponse,
 )
 
 logging.basicConfig(
@@ -52,6 +61,10 @@ app = FastAPI(title="AI Voice Agent", version="0.2.0")
 # Default TTS client only if env key exists; per-session override supported at call-time
 tts_client = MurfTTSClient(MURF_API_KEY) if MURF_API_KEY else None
 llm_client = GeminiClient()
+# Resume Optimizer services
+supabase_service = SupabaseService()
+file_processor_service = FileProcessorService()
+openai_service = OpenAIService()
 # Local knobs (not from env): tweak UI and TTS chunk lengths here
 MAX_UI_ANSWER_CHARS: int =0  # 0 to disable UI trimming
 MAX_TTS_CHARS: int = 240         # per-chunk size for Murf streaming
@@ -453,11 +466,167 @@ async def debug_llm_chat_text(payload: ChatTextRequest):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
+# Resume Optimizer endpoints
+@app.post("/resume/upload", response_model=ResumeAnalysisResponse)
+async def upload_resume_for_analysis(
+    file: UploadFile = File(...),
+    user_id: str = "",
+    job_title: str = "",
+    job_description: str = ""
+):
+    """Upload resume and analyze against job description"""
+    try:
+        # Validate inputs
+        if not user_id or not job_title or not job_description:
+            return ResumeAnalysisResponse(
+                success=False,
+                message="Missing required fields: user_id, job_title, job_description"
+            )
+        
+        if len(job_description) < 50:
+            return ResumeAnalysisResponse(
+                success=False,
+                message="Job description must be at least 50 characters"
+            )
+        
+        # Validate file type
+        allowed_extensions = ['pdf', 'docx', 'doc']
+        file_extension = file.filename.split('.')[-1].lower() if '.' in file.filename else ''
+        
+        if file_extension not in allowed_extensions:
+            return ResumeAnalysisResponse(
+                success=False,
+                message=f"Unsupported file type. Allowed: {', '.join(allowed_extensions)}"
+            )
+        
+        # Read file content
+        file_content = await file.read()
+        if len(file_content) == 0:
+            return ResumeAnalysisResponse(
+                success=False,
+                message="File is empty"
+            )
+        
+        if len(file_content) > 10 * 1024 * 1024:  # 10MB limit
+            return ResumeAnalysisResponse(
+                success=False,
+                message="File too large. Maximum size: 10MB"
+            )
+        
+        logger.info(f"Processing resume upload: {file.filename} ({len(file_content)} bytes)")
+        
+        # Get session settings for API keys
+        session_id = ""  # Could be passed as a parameter or extracted from headers
+        session_settings = SESSION_SETTINGS.get(session_id, {})
+        
+        # Create service instances with session settings
+        supabase_svc = supabase_service.create_from_session_settings(session_settings)
+        openai_svc = OpenAIService(session_settings.get("OPENAI_API_KEY"))
+        
+        # Create Supabase storage bucket if it doesn't exist
+        supabase_svc.create_storage_bucket("resumes")
+        
+        # Upload file to Supabase storage
+        file_url = supabase_svc.upload_file("resumes", file.filename, file_content)
+        if not file_url:
+            return ResumeAnalysisResponse(
+                success=False,
+                message="Failed to upload file to storage"
+            )
+        
+        # Extract text from resume
+        resume_text = file_processor_service.extract_text(file_content, file_extension)
+        if not resume_text or len(resume_text.strip()) < 50:
+            return ResumeAnalysisResponse(
+                success=False,
+                message="Could not extract sufficient text from resume. Please ensure the file is not corrupted."
+            )
+        
+        # Analyze resume with OpenAI
+        try:
+            analysis_result = openai_svc.analyze_resume(resume_text, job_description)
+            logger.info(f"Analysis completed with ATS score: {analysis_result.get('ats_score', 'N/A')}")
+        except Exception as e:
+            logger.error(f"OpenAI analysis failed: {e}")
+            return ResumeAnalysisResponse(
+                success=False,
+                message=f"Analysis failed: {str(e)}"
+            )
+        
+        # Save analysis to database
+        analysis_data = {
+            "user_id": user_id,
+            "job_title": job_title,
+            "ats_score": analysis_result.get("ats_score"),
+            "insights": analysis_result,
+            "optimized_resume": analysis_result.get("optimized_resume"),
+            "cover_letter": analysis_result.get("cover_letter"),
+            "resume_file_url": file_url
+        }
+        
+        analysis_record = supabase_svc.create_analysis_record(analysis_data)
+        if not analysis_record:
+            logger.warning("Failed to save analysis to database")
+        
+        return ResumeAnalysisResponse(
+            success=True,
+            message="Resume analyzed successfully",
+            analysis_id=analysis_record.get("id") if analysis_record else None,
+            data=analysis_result
+        )
+        
+    except Exception as e:
+        logger.error(f"Resume upload/analysis error: {e}")
+        return ResumeAnalysisResponse(
+            success=False,
+            message=f"Server error: {str(e)}"
+        )
+
+@app.get("/resume/analyses/{user_id}", response_model=AnalysisListResponse)
+async def get_user_analyses(user_id: str):
+    """Get all analyses for a user"""
+    try:
+        # Get session settings for API keys
+        session_id = ""  # Could be passed as a parameter or extracted from headers
+        session_settings = SESSION_SETTINGS.get(session_id, {})
+        
+        # Create service instance with session settings
+        supabase_svc = supabase_service.create_from_session_settings(session_settings)
+        
+        analyses = supabase_svc.get_user_analyses(user_id)
+        
+        # Convert to AnalysisRecord objects
+        analysis_records = []
+        for analysis in analyses:
+            analysis_records.append(AnalysisRecord(
+                id=analysis.get("id"),
+                user_id=analysis.get("user_id"),
+                job_title=analysis.get("job_title"),
+                ats_score=analysis.get("ats_score"),
+                insights=analysis.get("insights"),
+                optimized_resume=analysis.get("optimized_resume"),
+                cover_letter=analysis.get("cover_letter"),
+                resume_file_url=analysis.get("resume_file_url"),
+                created_at=analysis.get("created_at")
+            ))
+        
+        return AnalysisListResponse(
+            analyses=analysis_records,
+            total=len(analysis_records)
+        )
+        
+    except Exception as e:
+        logger.error(f"Error fetching analyses: {e}")
+        return AnalysisListResponse(
+            analyses=[],
+            total=0
+        )
+
 # Settings endpoints (kept above __main__ guard to ensure registration even when running this file directly)
 @app.post("/settings/{session_id}")
 async def set_session_settings(session_id: str, payload: dict):
-    # Accept a JSON with any of: GEMINI_API_KEY, TAVILY_API_KEY, OPENWEATHER_API_KEY, ASSEMBLYAI_API_KEY, MURF_API_KEY
-    allowed = {"GEMINI_API_KEY","TAVILY_API_KEY","OPENWEATHER_API_KEY","ASSEMBLYAI_API_KEY","MURF_API_KEY"}
+    # Accept a JSON with any of: GEMINI_API_KEY, TAVILY_API_KEY, OPENWEATHER_API_KEY, ASSEMBLYAI_API_KEY, MURF_API_KEY, OPENAI_API_KEY, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
+    allowed = {"GEMINI_API_KEY","TAVILY_API_KEY","OPENWEATHER_API_KEY","ASSEMBLYAI_API_KEY","MURF_API_KEY","OPENAI_API_KEY","SUPABASE_URL","SUPABASE_SERVICE_ROLE_KEY"}
     existing = SESSION_SETTINGS.setdefault(session_id, {})
     for k,v in (payload or {}).items():
         if k in allowed and isinstance(v, str) and v.strip():

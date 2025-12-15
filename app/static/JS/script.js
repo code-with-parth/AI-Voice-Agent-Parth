@@ -1,4 +1,5 @@
 // Minimal chat-first UI script wiring: sidebar tools, mic toggle, chat bubbles with play button
+// Resume Optimizer functionality
 document.addEventListener('DOMContentLoaded', () => {
   // Sidebar controls
   const sidebar = document.getElementById('sidebar');
@@ -39,6 +40,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const keyMurf = document.getElementById('keyMurf');
   const keyTavily = document.getElementById('keyTavily');
   const keyOW = document.getElementById('keyOW');
+  const keyOpenAI = document.getElementById('keyOpenAI');
+  const keySupabaseUrl = document.getElementById('keySupabaseUrl');
+  const keySupabaseKey = document.getElementById('keySupabaseKey');
   const settingsPromptMsg = document.getElementById('settingsPromptMsg');
   // Optional UI sounds (place files in /static/sounds)
   const uiSoundStart = new Audio('/static/sounds/mic_start.mp3');
@@ -273,6 +277,9 @@ function playAgentAudio(url, force = false) {
     if (keyMurf) keyMurf.value = readSessionKey('MURF');
     if (keyTavily) keyTavily.value = readSessionKey('TAVILY');
     if (keyOW) keyOW.value = readSessionKey('OW');
+    if (keyOpenAI) keyOpenAI.value = readSessionKey('OPENAI');
+    if (keySupabaseUrl) keySupabaseUrl.value = readSessionKey('SUPABASE_URL');
+    if (keySupabaseKey) keySupabaseKey.value = readSessionKey('SUPABASE_KEY');
   } catch(_) {}
 
   async function saveSettings() {
@@ -281,7 +288,10 @@ function playAgentAudio(url, force = false) {
       ASSEMBLYAI_API_KEY: (keyAAI && keyAAI.value.trim()) || '',
       MURF_API_KEY: (keyMurf && keyMurf.value.trim()) || '',
       TAVILY_API_KEY: (keyTavily && keyTavily.value.trim()) || '',
-      OPENWEATHER_API_KEY: (keyOW && keyOW.value.trim()) || ''
+      OPENWEATHER_API_KEY: (keyOW && keyOW.value.trim()) || '',
+      OPENAI_API_KEY: (keyOpenAI && keyOpenAI.value.trim()) || '',
+      SUPABASE_URL: (keySupabaseUrl && keySupabaseUrl.value.trim()) || '',
+      SUPABASE_SERVICE_ROLE_KEY: (keySupabaseKey && keySupabaseKey.value.trim()) || ''
     };
   // Persist per-session (tab) for UX only
   writeSessionKey('GEMINI', payload.GEMINI_API_KEY);
@@ -289,6 +299,9 @@ function playAgentAudio(url, force = false) {
   writeSessionKey('MURF', payload.MURF_API_KEY);
   writeSessionKey('TAVILY', payload.TAVILY_API_KEY);
   writeSessionKey('OW', payload.OPENWEATHER_API_KEY);
+  writeSessionKey('OPENAI', payload.OPENAI_API_KEY);
+  writeSessionKey('SUPABASE_URL', payload.SUPABASE_URL);
+  writeSessionKey('SUPABASE_KEY', payload.SUPABASE_SERVICE_ROLE_KEY);
     try {
       const res = await fetch(`/settings/${encodeURIComponent(sessionId)}`, {
         method: 'POST',
@@ -644,5 +657,395 @@ function playAgentAudio(url, force = false) {
     } catch (_) {}
   });
 
+  // ===================
+  // RESUME OPTIMIZER
+  // ===================
+  
+  // Workspace switching
+  const voiceWorkspaceBtn = document.getElementById('voiceWorkspaceBtn');
+  const resumeWorkspaceBtn = document.getElementById('resumeWorkspaceBtn');
+  const voiceWorkspace = document.getElementById('voiceWorkspace');
+  const resumeWorkspace = document.getElementById('resumeWorkspace');
+
+  // Resume Optimizer elements
+  const resumeDropzone = document.getElementById('resumeDropzone');
+  const resumeFileInput = document.getElementById('resumeFileInput');
+  const uploadStatus = document.getElementById('uploadStatus');
+  const jobTitle = document.getElementById('jobTitle');
+  const jobDescription = document.getElementById('jobDescription');
+  const wordCount = document.getElementById('wordCount');
+  const userId = document.getElementById('userId');
+  const analyzeBtn = document.getElementById('analyzeBtn');
+  const analyzeBtnText = document.getElementById('analyzeBtnText');
+  const analyzeSpinner = document.getElementById('analyzeSpinner');
+  const resultsSection = document.getElementById('resultsSection');
+  const errorDisplay = document.getElementById('errorDisplay');
+  const atsScore = document.getElementById('atsScore');
+  const analysisSummary = document.getElementById('analysisSummary');
+  const gapsList = document.getElementById('gapsList');
+  const strengthsList = document.getElementById('strengthsList');
+  const recommendationsList = document.getElementById('recommendationsList');
+  const optimizedResume = document.getElementById('optimizedResume');
+  const coverLetter = document.getElementById('coverLetter');
+  const copyOptimizedBtn = document.getElementById('copyOptimizedBtn');
+  const copyCoverLetterBtn = document.getElementById('copyCoverLetterBtn');
+  
+  let selectedFile = null;
+
+  // Workspace switching functionality
+  function switchWorkspace(workspace) {
+    // Remove active class from all buttons and workspaces
+    document.querySelectorAll('.workspace-btn').forEach(btn => btn.classList.remove('active'));
+    document.querySelectorAll('.workspace').forEach(ws => ws.classList.remove('active'));
+    
+    // Add active class to selected
+    if (workspace === 'voice') {
+      voiceWorkspaceBtn.classList.add('active');
+      voiceWorkspace.classList.add('active');
+    } else if (workspace === 'resume') {
+      resumeWorkspaceBtn.classList.add('active');
+      resumeWorkspace.classList.add('active');
+    }
+  }
+
+  // Event listeners for workspace switching
+  voiceWorkspaceBtn?.addEventListener('click', () => switchWorkspace('voice'));
+  resumeWorkspaceBtn?.addEventListener('click', () => switchWorkspace('resume'));
+
+  // File upload functionality
+  resumeDropzone?.addEventListener('click', () => {
+    resumeFileInput?.click();
+  });
+
+  resumeFileInput?.addEventListener('change', (e) => {
+    handleFileSelect(e.target.files[0]);
+  });
+
+  // Drag and drop functionality
+  resumeDropzone?.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    resumeDropzone.classList.add('dragover');
+  });
+
+  resumeDropzone?.addEventListener('dragleave', (e) => {
+    e.preventDefault();
+    resumeDropzone.classList.remove('dragover');
+  });
+
+  resumeDropzone?.addEventListener('drop', (e) => {
+    e.preventDefault();
+    resumeDropzone.classList.remove('dragover');
+    
+    const files = e.dataTransfer.files;
+    if (files.length > 0) {
+      handleFileSelect(files[0]);
+    }
+  });
+
+  // Word count functionality
+  jobDescription?.addEventListener('input', () => {
+    const words = jobDescription.value.trim().split(/\s+/).filter(word => word.length > 0);
+    const count = words.length;
+    wordCount.textContent = count;
+    
+    if (count < 50) {
+      wordCount.parentElement.classList.add('warning');
+    } else {
+      wordCount.parentElement.classList.remove('warning');
+    }
+    
+    updateAnalyzeButtonState();
+  });
+
+  // File selection handler
+  function handleFileSelect(file) {
+    if (!file) return;
+
+    // Validate file type
+    const allowedTypes = ['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/msword'];
+    const allowedExtensions = ['.pdf', '.docx', '.doc'];
+    const fileExtension = file.name.toLowerCase().substring(file.name.lastIndexOf('.'));
+    
+    if (!allowedTypes.includes(file.type) && !allowedExtensions.includes(fileExtension)) {
+      showUploadStatus('Please select a valid PDF or DOCX file.', 'error');
+      return;
+    }
+
+    // Validate file size (10MB limit)
+    if (file.size > 10 * 1024 * 1024) {
+      showUploadStatus('File size must be less than 10MB.', 'error');
+      return;
+    }
+
+    selectedFile = file;
+    showUploadStatus(`Selected: ${file.name} (${(file.size / 1024 / 1024).toFixed(2)} MB)`, 'success');
+    updateAnalyzeButtonState();
+  }
+
+  function showUploadStatus(message, type) {
+    if (uploadStatus) {
+      uploadStatus.textContent = message;
+      uploadStatus.className = `upload-status ${type}`;
+    }
+  }
+
+  function updateAnalyzeButtonState() {
+    const isValid = selectedFile && 
+                   jobTitle.value.trim() && 
+                   jobDescription.value.trim().split(/\s+/).length >= 50 &&
+                   userId.value.trim();
+    
+    if (analyzeBtn) {
+      analyzeBtn.disabled = !isValid;
+    }
+  }
+
+  // Event listeners for form validation
+  jobTitle?.addEventListener('input', updateAnalyzeButtonState);
+  userId?.addEventListener('input', updateAnalyzeButtonState);
+
+  // Tab functionality
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const tabName = btn.getAttribute('data-tab');
+      switchTab(tabName);
+    });
+  });
+
+  function switchTab(tabName) {
+    // Remove active class from all tabs
+    document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(panel => panel.classList.remove('active'));
+    
+    // Add active class to selected tab
+    const btn = document.querySelector(`[data-tab="${tabName}"]`);
+    const panel = document.getElementById(`${tabName}Tab`);
+    
+    if (btn && panel) {
+      btn.classList.add('active');
+      panel.classList.add('active');
+    }
+  }
+
+  // Copy to clipboard functionality
+  copyOptimizedBtn?.addEventListener('click', () => {
+    copyToClipboard(optimizedResume.textContent, 'Optimized resume copied to clipboard!');
+  });
+
+  copyCoverLetterBtn?.addEventListener('click', () => {
+    copyToClipboard(coverLetter.textContent, 'Cover letter copied to clipboard!');
+  });
+
+  function copyToClipboard(text, successMessage) {
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(() => {
+        showToast(successMessage);
+      }).catch(() => {
+        fallbackCopyToClipboard(text);
+      });
+    } else {
+      fallbackCopyToClipboard(text);
+    }
+  }
+
+  function fallbackCopyToClipboard(text) {
+    const textArea = document.createElement('textarea');
+    textArea.value = text;
+    textArea.style.position = 'fixed';
+    textArea.style.opacity = '0';
+    document.body.appendChild(textArea);
+    textArea.focus();
+    textArea.select();
+    try {
+      document.execCommand('copy');
+      showToast('Copied to clipboard!');
+    } catch (err) {
+      showToast('Failed to copy to clipboard');
+    }
+    document.body.removeChild(textArea);
+  }
+
+  function showToast(message) {
+    // Simple toast notification
+    const toast = document.createElement('div');
+    toast.style.cssText = `
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      background: #4da3ff;
+      color: white;
+      padding: 12px 16px;
+      border-radius: 8px;
+      z-index: 1000;
+      font-size: 14px;
+    `;
+    toast.textContent = message;
+    document.body.appendChild(toast);
+    
+    setTimeout(() => {
+      toast.remove();
+    }, 3000);
+  }
+
+  // Analyze button functionality
+  analyzeBtn?.addEventListener('click', async () => {
+    if (!selectedFile || !jobTitle.value || !jobDescription.value || !userId.value) {
+      return;
+    }
+
+    try {
+      setAnalyzingState(true);
+      hideError();
+      
+      const formData = new FormData();
+      formData.append('file', selectedFile);
+      formData.append('user_id', userId.value);
+      formData.append('job_title', jobTitle.value);
+      formData.append('job_description', jobDescription.value);
+
+      const response = await fetch('/resume/upload', {
+        method: 'POST',
+        body: formData
+      });
+
+      const result = await response.json();
+
+      if (result.success) {
+        displayResults(result.data);
+        showToast('Resume analyzed successfully!');
+      } else {
+        showError(result.message || 'Analysis failed. Please try again.');
+      }
+    } catch (error) {
+      console.error('Analysis error:', error);
+      showError('Network error. Please check your connection and try again.');
+    } finally {
+      setAnalyzingState(false);
+    }
+  });
+
+  function setAnalyzingState(isAnalyzing) {
+    if (analyzeBtn) {
+      analyzeBtn.disabled = isAnalyzing;
+    }
+    if (analyzeSpinner) {
+      analyzeSpinner.style.display = isAnalyzing ? 'block' : 'none';
+    }
+    if (analyzeBtnText) {
+      analyzeBtnText.textContent = isAnalyzing ? 'Analyzing...' : 'Analyze Resume';
+    }
+  }
+
+  function showError(message) {
+    if (errorDisplay) {
+      errorDisplay.textContent = message;
+      errorDisplay.style.display = 'block';
+    }
+  }
+
+  function hideError() {
+    if (errorDisplay) {
+      errorDisplay.style.display = 'none';
+    }
+  }
+
+  function displayResults(data) {
+    if (!data) return;
+
+    // Update ATS score with animation
+    const score = Math.round(data.ats_score || 0);
+    animateScore(score);
+
+    // Update summary
+    if (analysisSummary) {
+      analysisSummary.textContent = data.summary || 'Analysis completed successfully.';
+    }
+
+    // Update gaps
+    if (gapsList) {
+      gapsList.innerHTML = '';
+      const gaps = data.gaps_and_mismatches || [];
+      gaps.forEach(gap => {
+        const li = document.createElement('li');
+        li.textContent = gap;
+        gapsList.appendChild(li);
+      });
+    }
+
+    // Update strengths
+    if (strengthsList) {
+      strengthsList.innerHTML = '';
+      const strengths = data.key_strengths || [];
+      strengths.forEach(strength => {
+        const li = document.createElement('li');
+        li.textContent = strength;
+        strengthsList.appendChild(li);
+      });
+    }
+
+    // Update recommendations
+    if (recommendationsList) {
+      recommendationsList.innerHTML = '';
+      const recommendations = data.recommendations || [];
+      recommendations.forEach(rec => {
+        const li = document.createElement('li');
+        li.textContent = rec;
+        recommendationsList.appendChild(li);
+      });
+    }
+
+    // Update optimized resume
+    if (optimizedResume) {
+      optimizedResume.textContent = data.optimized_resume || 'No optimized resume available.';
+    }
+
+    // Update cover letter
+    if (coverLetter) {
+      coverLetter.textContent = data.cover_letter || 'No cover letter available.';
+    }
+
+    // Show results section
+    if (resultsSection) {
+      resultsSection.style.display = 'block';
+      resultsSection.scrollIntoView({ behavior: 'smooth' });
+    }
+  }
+
+  function animateScore(targetScore) {
+    let currentScore = 0;
+    const increment = targetScore / 50; // 50 frames animation
+    const timer = setInterval(() => {
+      currentScore += increment;
+      if (currentScore >= targetScore) {
+        currentScore = targetScore;
+        clearInterval(timer);
+      }
+      
+      if (atsScore) {
+        atsScore.textContent = Math.round(currentScore);
+      }
+      
+      // Update progress ring
+      updateProgressRing(Math.round(currentScore));
+    }, 20); // 50 frames * 20ms = 1 second animation
+  }
+
+  function updateProgressRing(score) {
+    const progressCircle = document.querySelector('.score-ring-progress');
+    if (progressCircle) {
+      const circumference = 2 * Math.PI * 54; // radius = 54
+      const offset = circumference - (score / 100) * circumference;
+      progressCircle.style.strokeDashoffset = offset;
+      
+      // Change color based on score
+      if (score >= 80) {
+        progressCircle.style.stroke = '#10b981'; // green
+      } else if (score >= 60) {
+        progressCircle.style.stroke = '#f59e0b'; // yellow
+      } else {
+        progressCircle.style.stroke = '#ef4444'; // red
+      }
+    }
+  }
 
 });

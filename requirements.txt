@@ -8,3 +8,8 @@ assemblyai
 google-generativeai
 websocket-client
 tavily-python
+openai
+python-docx
+supabase
+PyPDF2
+mammoth
