@@ -132,7 +132,339 @@ input[type="text"]{ width:100%; padding:10px 12px; border-radius:10px; backgroun
 .play-btn:hover{ background: rgba(255,255,255,0.12); }
 .play-btn svg{ pointer-events: none; }
 
+/* Workspace Navigation */
+.workspace-nav{
+  display: flex;
+  gap: 8px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+  padding-bottom: 16px;
+}
+.workspace-btn{
+  padding: 10px 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(255,255,255,0.12);
+  background: rgba(255,255,255,0.06);
+  color: var(--text);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+.workspace-btn:hover{
+  background: rgba(255,255,255,0.12);
+}
+.workspace-btn.active{
+  background: var(--accent);
+  border-color: var(--accent);
+  color: white;
+}
+
+.workspace{
+  display: none;
+}
+.workspace.active{
+  display: block;
+}
+
+/* Resume Optimizer Styles */
+.resume-optimizer-container{
+  max-width: 800px;
+  margin: 0 auto;
+}
+
+.upload-section{
+  background: rgba(255,255,255,0.03);
+  border: 1px solid rgba(255,255,255,0.06);
+  border-radius: 14px;
+  padding: 24px;
+  margin-bottom: 24px;
+}
+
+.file-upload-container{
+  margin-bottom: 24px;
+}
+
+.dropzone{
+  border: 2px dashed rgba(255,255,255,0.2);
+  border-radius: 12px;
+  padding: 32px;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  background: rgba(255,255,255,0.02);
+}
+.dropzone:hover,
+.dropzone.dragover{
+  border-color: var(--accent);
+  background: rgba(77,163,255,0.05);
+}
+.dropzone-content svg{
+  color: var(--muted);
+  margin-bottom: 16px;
+}
+.dropzone-content h3{
+  margin: 8px 0;
+  color: var(--text);
+}
+.dropzone-content p{
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.upload-status{
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.upload-status.success{
+  background: rgba(34,197,94,0.1);
+  border: 1px solid rgba(34,197,94,0.3);
+  color: #10b981;
+}
+.upload-status.error{
+  background: rgba(239,68,68,0.1);
+  border: 1px solid rgba(239,68,68,0.3);
+  color: #ef4444;
+}
+
+.job-description-container,
+.user-id-container{
+  margin-bottom: 20px;
+}
+.job-description-container label,
+.user-id-container label{
+  display: block;
+  margin-bottom: 6px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.job-description-container textarea{
+  width: 100%;
+  padding: 12px;
+  border-radius: 10px;
+  background: #0e1622;
+  color: var(--text);
+  border: 1px solid rgba(255,255,255,0.08);
+  outline: none;
+  resize: vertical;
+  min-height: 120px;
+  font-family: inherit;
+}
+
+.word-count{
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.word-count.warning{
+  color: #f59e0b;
+}
+
+.analyze-btn{
+  width: 100%;
+  padding: 14px;
+  font-size: 16px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.analyze-btn:disabled{
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.spinner{
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgba(255,255,255,0.3);
+  border-radius: 50%;
+  border-top-color: white;
+  animation: spin 1s ease-in-out infinite;
+}
+@keyframes spin{
+  to{ transform: rotate(360deg); }
+}
+
+/* Results Section */
+.results-section{
+  background: rgba(255,255,255,0.03);
+  border: 1px solid rgba(255,255,255,0.06);
+  border-radius: 14px;
+  padding: 24px;
+  margin-bottom: 24px;
+}
+
+.ats-score-container{
+  display: flex;
+  justify-content: center;
+  margin-bottom: 32px;
+}
+
+.score-circle{
+  position: relative;
+  display: inline-block;
+}
+.score-ring{
+  transform: rotate(-90deg);
+}
+.score-ring-progress{
+  transition: stroke-dashoffset 1s ease-in-out;
+}
+.score-text{
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+}
+.score-text span:first-child{
+  font-size: 24px;
+  font-weight: bold;
+  display: block;
+}
+.score-label{
+  font-size: 12px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.summary-container{
+  margin-bottom: 32px;
+}
+.summary-container h4{
+  margin-bottom: 12px;
+  color: var(--text);
+}
+.summary-container p{
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.insights-tabs{
+  margin-top: 24px;
+}
+.tab-navigation{
+  display: flex;
+  gap: 4px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+  padding-bottom: 0;
+  overflow-x: auto;
+}
+.tab-btn{
+  padding: 10px 16px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  white-space: nowrap;
+  transition: all 0.2s ease;
+}
+.tab-btn:hover{
+  color: var(--text);
+}
+.tab-btn.active{
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+.tab-panel{
+  display: none;
+}
+.tab-panel.active{
+  display: block;
+}
+
+.insight-list{
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.insight-list li{
+  padding: 12px 16px;
+  margin-bottom: 8px;
+  background: rgba(255,255,255,0.03);
+  border: 1px solid rgba(255,255,255,0.06);
+  border-radius: 8px;
+  color: var(--text);
+  position: relative;
+  padding-left: 40px;
+}
+.insight-list li::before{
+  content: "•";
+  color: var(--accent);
+  font-weight: bold;
+  position: absolute;
+  left: 16px;
+}
+
+.text-content{
+  background: rgba(255,255,255,0.02);
+  border: 1px solid rgba(255,255,255,0.06);
+  border-radius: 8px;
+  padding: 16px;
+  white-space: pre-wrap;
+  line-height: 1.6;
+  color: var(--text);
+  margin-bottom: 16px;
+  max-height: 400px;
+  overflow-y: auto;
+}
+
+.error-display{
+  background: rgba(239,68,68,0.1);
+  border: 1px solid rgba(239,68,68,0.3);
+  border-radius: 8px;
+  padding: 16px;
+  color: #ef4444;
+  margin-top: 16px;
+}
+
 @media (max-width: 640px){
   .content{ margin-top: 16px; }
   .bubble{ max-width: 86%; }
+}
+
+/* Responsive Design for Resume Optimizer */
+@media (max-width: 768px){
+  .tab-navigation{
+    flex-wrap: wrap;
+  }
+  .tab-btn{
+    font-size: 13px;
+    padding: 8px 12px;
+  }
+  .score-ring{
+    width: 100px;
+    height: 100px;
+  }
+  .score-ring-bg,
+  .score-ring-progress{
+    r: 46;
+    stroke-width: 6;
+  }
+  .score-ring-bg,
+  .score-ring-progress{
+    stroke-dasharray: 289;
+  }
+  .score-text span:first-child{
+    font-size: 20px;
+  }
+}
+
+@media (max-width: 480px){
+  .upload-section{
+    padding: 16px;
+  }
+  .results-section{
+    padding: 16px;
+  }
+  .dropzone{
+    padding: 20px;
+  }
 }
