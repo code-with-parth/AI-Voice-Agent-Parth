@@ -12,8 +12,16 @@ from starlette.websockets import WebSocketState
 from datetime import datetime
 from pathlib import Path
 
+import stripe
+
 load_dotenv()
 
+from services.billing_store import init_db, get_quota_status, record_analysis
+from services.stripe_billing import (
+    create_billing_portal_session,
+    create_checkout_session,
+    handle_webhook_event,
+)
 from services.stt_service import resilient_transcribe, transcribe_audio_bytes  
 from services.streaming_transcriber import AssemblyAIStreamingTranscriber
 from services.tts_service import MurfTTSClient 
@@ -49,6 +57,8 @@ if not MURF_API_KEY:
     logger.warning("MURF_API_KEY not set; TTS will require a per-session key via Settings UI.")
 
 app = FastAPI(title="AI Voice Agent", version="0.2.0")
+init_db()
+
 # Default TTS client only if env key exists; per-session override supported at call-time
 tts_client = MurfTTSClient(MURF_API_KEY) if MURF_API_KEY else None
 llm_client = GeminiClient()
@@ -106,6 +116,28 @@ async def websocket_endpoint(ws: WebSocket):
         # Also include Gemini LLM response for UI
         user_text = transcript or last_partial_sent or last_final_sent or ""
         try:
+            quota = get_quota_status(session_id)
+            if not quota.can_analyze:
+                msg = (
+                    f"You've reached the Free plan limit of {quota.free_limit} analyses per month "
+                    f"({quota.used_this_month}/{quota.free_limit}). Upgrade to Pro for unlimited access."
+                )
+                payload = {
+                    "type": "turn_end",
+                    "transcript": user_text,
+                    "llm_response": msg,
+                    "billing_blocked": True,
+                    "upgrade_url": "/pricing",
+                }
+                await ws.send_json(payload)
+                try:
+                    await ws.close(code=4402)
+                except Exception:
+                    pass
+                return
+
+            record_analysis(session_id)
+
             # Append to history and let Gemini decide tool use (web search)
             history = append_history(session_id, "user", user_text)
             overrides = {k: v for k, v in {
@@ -326,6 +358,76 @@ async def home(request: Request):
     except Exception as e:
         return HTMLResponse(f"Error loading page: {str(e)}", status_code=500)
 
+
+@app.get("/pricing", response_class=HTMLResponse)
+async def pricing(request: Request):
+    return templates.TemplateResponse("pricing.html", {"request": request})
+
+
+@app.get("/api/billing/status")
+async def billing_status(session_id: str):
+    quota = get_quota_status(session_id)
+    return {
+        "session_id": session_id,
+        "plan": quota.plan,
+        "used_this_month": quota.used_this_month,
+        "free_limit": quota.free_limit,
+        "can_analyze": quota.can_analyze,
+        "upgrade_url": "/pricing",
+    }
+
+
+@app.post("/api/stripe/checkout")
+async def stripe_checkout(payload: dict):
+    session_id = (payload or {}).get("session_id")
+    if not session_id:
+        raise HTTPException(status_code=400, detail="Missing session_id")
+    try:
+        s = create_checkout_session(str(session_id))
+        return {"url": s.url}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/stripe/portal")
+async def stripe_portal(payload: dict):
+    session_id = (payload or {}).get("session_id")
+    if not session_id:
+        raise HTTPException(status_code=400, detail="Missing session_id")
+    try:
+        s = create_billing_portal_session(str(session_id))
+        return {"url": s.url}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/stripe/webhook")
+async def stripe_webhook(request: Request):
+    webhook_secret = os.getenv("STRIPE_WEBHOOK_SECRET")
+    if not webhook_secret:
+        raise HTTPException(status_code=500, detail="STRIPE_WEBHOOK_SECRET is not set")
+
+    payload = await request.body()
+    sig = request.headers.get("stripe-signature")
+    if not sig:
+        raise HTTPException(status_code=400, detail="Missing stripe-signature header")
+
+    try:
+        event = stripe.Webhook.construct_event(payload=payload, sig_header=sig, secret=webhook_secret)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid payload")
+    except stripe.error.SignatureVerificationError:
+        raise HTTPException(status_code=400, detail="Invalid signature")
+
+    try:
+        handle_webhook_event(event)
+    except Exception as e:
+        logger.exception("Stripe webhook handler error")
+        raise HTTPException(status_code=500, detail=str(e))
+
+    return {"received": True}
+
+
 @app.post("/generate_audio", response_model=TextToSpeechResponse)
 async def generate_audio(payload: TextToSpeechRequest):
     logger.info("TTS generate request: %s chars", len(payload.text))
@@ -372,6 +474,23 @@ async def agent_chat(session_id: str, file: UploadFile = File(...)):
     audio_bytes = await file.read()
     if not audio_bytes or len(audio_bytes) < 100:
         raise HTTPException(status_code=400, detail="Invalid audio file")
+
+    quota = get_quota_status(session_id)
+    if not quota.can_analyze:
+        raise HTTPException(
+            status_code=402,
+            detail={
+                "code": "free_quota_exhausted",
+                "message": (
+                    f"You've reached the Free plan limit of {quota.free_limit} analyses per month "
+                    f"({quota.used_this_month}/{quota.free_limit})."
+                ),
+                "upgrade_url": "/pricing",
+            },
+        )
+
+    record_analysis(session_id)
+
     # Use session-specific AssemblyAI key if set
     s = (SESSION_SETTINGS.get(session_id) or {})
     aai_key = s.get("ASSEMBLYAI_API_KEY")

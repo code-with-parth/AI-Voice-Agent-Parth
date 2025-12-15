@@ -40,6 +40,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const keyTavily = document.getElementById('keyTavily');
   const keyOW = document.getElementById('keyOW');
   const settingsPromptMsg = document.getElementById('settingsPromptMsg');
+
+  const billingBadge = document.getElementById('billingBadge');
+  const upgradeBtn = document.getElementById('upgradeBtn');
+
   // Optional UI sounds (place files in /static/sounds)
   const uiSoundStart = new Audio('/static/sounds/mic_start.mp3');
   const uiSoundStop = new Audio('/static/sounds/mic_stop.mp3');
@@ -211,6 +215,58 @@ function playAgentAudio(url, force = false) {
     return sid;
   }
   const sessionId = ensureSessionId();
+
+  async function refreshBillingStatus() {
+    if (!billingBadge) return;
+    try {
+      const res = await fetch(`/api/billing/status?session_id=${encodeURIComponent(sessionId)}`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail?.message || data.detail || res.statusText);
+
+      if (data.plan === 'pro') {
+        billingBadge.textContent = 'Pro';
+        if (upgradeBtn) upgradeBtn.style.display = 'none';
+      } else {
+        billingBadge.textContent = `Free ${data.used_this_month}/${data.free_limit}`;
+        if (upgradeBtn) upgradeBtn.style.display = 'inline-flex';
+      }
+    } catch (_) {
+      billingBadge.textContent = '';
+      if (upgradeBtn) upgradeBtn.style.display = 'inline-flex';
+    }
+  }
+
+  async function startCheckout() {
+    unlockAudioIfNeeded();
+    const prevText = upgradeBtn ? upgradeBtn.textContent : null;
+    try {
+      if (upgradeBtn) {
+        upgradeBtn.disabled = true;
+        upgradeBtn.textContent = 'Redirecting…';
+      }
+      const res = await fetch('/api/stripe/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ session_id: sessionId })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail?.message || data.detail || res.statusText);
+      if (!data.url) throw new Error('Missing checkout URL');
+      window.location.href = data.url;
+    } catch (e) {
+      if (llmStatus) {
+        llmStatus.textContent = 'Upgrade error: ' + (e && e.message ? e.message : 'Unknown error');
+        setTimeout(() => { if (llmStatus.textContent.startsWith('Upgrade error')) llmStatus.textContent = ''; }, 3500);
+      }
+      if (upgradeBtn) {
+        upgradeBtn.disabled = false;
+        upgradeBtn.textContent = prevText || 'Upgrade';
+      }
+    }
+  }
+
+  upgradeBtn?.addEventListener('click', startCheckout);
+  refreshBillingStatus();
 
   // Key storage helpers: persist per-session (survives hard refresh in this tab, resets when session_id changes)
   function readSessionKey(name){
@@ -385,7 +441,38 @@ function playAgentAudio(url, force = false) {
 
     const bubble = document.createElement('div');
     bubble.className = 'bubble';
-    bubble.textContent = (text && String(text).trim()) || (role === 'user' ? '[Unrecognized]' : '[No response]');
+
+    const bubbleText = document.createElement('div');
+    bubbleText.className = 'bubble-text';
+    bubbleText.textContent = (text && String(text).trim()) || (role === 'user' ? '[Unrecognized]' : '[No response]');
+    bubble.appendChild(bubbleText);
+
+    if (Array.isArray(opts.actions) && opts.actions.length > 0) {
+      const actions = document.createElement('div');
+      actions.className = 'bubble-actions';
+      for (const a of opts.actions) {
+        if (!a || !a.label) continue;
+        if (a.href) {
+          const link = document.createElement('a');
+          link.className = 'btn small';
+          link.href = a.href;
+          link.textContent = a.label;
+          link.target = a.target || '_self';
+          actions.appendChild(link);
+        } else {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'btn small';
+          btn.textContent = a.label;
+          btn.addEventListener('click', () => {
+            try { typeof a.onClick === 'function' && a.onClick(); } catch (_) {}
+          });
+          actions.appendChild(btn);
+        }
+      }
+      bubble.appendChild(actions);
+    }
+
     row.appendChild(bubble);
 
     if (role === 'agent' && opts.audioUrl) {
@@ -540,17 +627,24 @@ function playAgentAudio(url, force = false) {
             if (!liveRow && finalText) {
               liveRow = addMsg('user', finalText, {});
             } else if (liveRow?.bubble && finalText) {
-              liveRow.bubble.textContent = finalText;
+              const bt = liveRow.bubble.querySelector('.bubble-text');
+              if (bt) bt.textContent = finalText;
             }
             if (liveRow?.bubble) {
               liveRow.bubble.classList.add('final');
             }
             if (llmStatus) llmStatus.textContent = finalText ? ('Final: ' + finalText) : 'Turn ended';
             lastDisplayedFinal = finalText || '';
-           
+
             if (obj.llm_response) {
-              addMsg('agent', obj.llm_response, {});
+              const actions = [];
+              if (obj.billing_blocked) {
+                actions.push({ label: 'Upgrade to Pro', onClick: startCheckout });
+                actions.push({ label: 'View pricing', href: obj.upgrade_url || '/pricing' });
+              }
+              addMsg('agent', obj.llm_response, actions.length ? { actions } : {});
             }
+            refreshBillingStatus();
             liveRow = null; // reset for next utterance
             lastPartial = '';
             return;
@@ -563,7 +657,8 @@ function playAgentAudio(url, force = false) {
               if (!liveRow) {
                 liveRow = addMsg('user', text, {});
               } else if (liveRow?.bubble) {
-                liveRow.bubble.textContent = text;
+                const bt = liveRow.bubble.querySelector('.bubble-text');
+                if (bt) bt.textContent = text;
               }
               if (llmStatus) llmStatus.textContent = text;
             }

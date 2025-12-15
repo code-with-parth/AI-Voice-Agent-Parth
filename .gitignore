@@ -15,3 +15,5 @@ venv/
 
 # Project artifacts
 uploads/
+app/data/
+*.db
