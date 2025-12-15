@@ -1,14 +1,17 @@
 <div align="center">
 
-# Chanakya AI Voice Agent (30‑Day Build)
+# Multi-Service AI Platform
 
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/)  
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.111-009688?logo=fastapi)](https://fastapi.tiangolo.com/)
-[![AssemblyAI](https://img.shields.io/badge/STT-AssemblyAI-5932F3)](https://www.assemblyai.com/)
-[![Gemini LLM](https://img.shields.io/badge/LLM-Gemini-4285F4)](https://ai.google.dev/)
-[![Murf AI](https://img.shields.io/badge/TTS-Murf.ai-FF8800)](https://murf.ai/)
+[![Next.js](https://img.shields.io/badge/Next.js-14.0-black?logo=next.js)](https://nextjs.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.3-blue?logo=typescript)](https://www.typescriptlang.org/)
+[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-3.4-06B6D4?logo=tailwindcss)](https://tailwindcss.com/)
+[![Supabase](https://img.shields.io/badge/Supabase-Latest-3ECF8E?logo=supabase)](https://supabase.com/)
 
-Natural, voice‑first conversational AI inspired by Acharya Chanakya: Speak → Transcribe (AssemblyAI) → Reason (Gemini, Chanakya persona) → Respond with realistic speech (Murf)
+This repository contains multiple AI-powered applications:
+- **Chanakya AI Voice Agent** (FastAPI backend): Voice-first conversational AI with speech-to-text, LLM reasoning, and text-to-speech
+- **ATSBoost** (Next.js frontend): AI-powered resume optimization platform
 
 </div>
 
@@ -48,35 +51,35 @@ Also supports real‑time streaming via WebSocket (`/ws`) with partial transcrip
 ## 🗂️ Project Structure
 
 ```
-app/
-├── main.py                # FastAPI entrypoint (routes import service layer)
-├── services/              # Separated domain/service logic
-│   ├── stt_service.py     # AssemblyAI transcription helpers
-│   ├── tts_service.py     # Murf.ai TTS client wrapper
-│   ├── llm_service.py     # Gemini client + prompt builder + function calling
-│   ├── weather_service.py
-│   ├── murf_ws_service.py # Murf WebSocket streaming (chunked TTS)
-│   ├── web_search_service.py # Tavily search wrapper
-│   └── streaming_transcriber.py # AssemblyAI streaming transcription
-├── schemas/               # Pydantic request/response models
-│   └── tts.py             # TextToSpeechRequest, ChatResponse, etc.
-├── templates/
-│   └── index.html         # UI shell (chat + sidebar tools)
-├── static/
-│   ├── css/style.css      # Styles (layout + responsive + theme)
-│   ├── JS/script.js       # Frontend logic (record, upload, autoplay)
-│   ├── images/            # Logo, screenshot, demo GIF
-│   │   ├── logo.png
-│   │   ├── ui-screenshot.png
-│   │   └── demo.gif
-│   └── sounds/            # Mic UI feedback
-│       ├── mic_start.mp3
-│       └── mic_stop.mp3
-├── uploads/               # (Optional) temp upload storage placeholder
-requirements.txt           # Dependencies
-.env                       # Optional server fallback keys (NOT committed)
-.gitignore                 # Ignore rules
-README.md                  # This file
+├── apps/
+│   └── atsboost/          # Next.js 14 App Router (ATSBoost Resume Optimizer)
+│       ├── app/           # Next.js App Router pages and layouts
+│       │   ├── layout.tsx # Root layout with navigation
+│       │   ├── page.tsx   # Marketing landing page
+│       │   └── globals.css # Global styles with Tailwind
+│       ├── components/    # Reusable React components
+│       │   ├── ui/        # UI primitives (Button, Card, Input)
+│       │   └── layout/    # Layout components (Header, Footer)
+│       ├── lib/           # Utility libraries
+│       │   ├── supabase/  # Supabase client helpers
+│       │   └── utils.ts   # Utility functions
+│       ├── public/        # Static assets
+│       ├── package.json   # Dependencies and scripts
+│       ├── tailwind.config.js # Tailwind configuration
+│       ├── next.config.js # Next.js configuration
+│       ├── tsconfig.json  # TypeScript configuration
+│       └── .env.local.example # Environment variables template
+├── app/                   # FastAPI backend (Chanakya AI Voice Agent)
+│   ├── main.py           # FastAPI entrypoint
+│   ├── services/         # Service layer
+│   ├── schemas/          # Pydantic models
+│   ├── templates/        # HTML templates
+│   ├── static/          # Static assets
+│   └── uploads/         # File uploads
+├── requirements.txt      # Python dependencies
+├── .env.example         # Legacy FastAPI environment template
+├── .gitignore          # Git ignore rules
+└── README.md           # This file
 ```
 
 ## 🔑 Environment Variables (.env)
@@ -108,6 +111,8 @@ Tip: copy `.env.example` to `.env` and fill your values. Never commit `.env`.
 
 ## 🚀 Quick Start
 
+### Chanakya AI Voice Agent (FastAPI Backend)
+
 ```bash
 # 1. Create & activate a virtual environment
 python -m venv .venv
@@ -128,7 +133,34 @@ http://127.0.0.1:8000/
 # cd app && uvicorn main:app --reload
 ```
 
-## 📡 Key Endpoints
+### ATSBoost (Next.js Frontend)
+
+```bash
+# 1. Navigate to the ATSBoost app
+cd apps/atsboost
+
+# 2. Install dependencies
+npm install
+
+# 3. Copy environment template and configure
+cp .env.local.example .env.local
+# Edit .env.local with your API keys
+
+# 4. Run development server
+npm run dev
+
+# 5. Open in browser
+http://localhost:3000
+```
+
+**Available scripts:**
+- `npm run dev` - Start development server
+- `npm run build` - Build for production
+- `npm run start` - Start production server
+- `npm run lint` - Run ESLint
+- `npm run type-check` - Run TypeScript type checking
+
+## 📡 Key Endpoints (FastAPI Backend)
 
 | Method | Endpoint                   | Purpose                                       |
 | ------ | -------------------------- | --------------------------------------------- |
