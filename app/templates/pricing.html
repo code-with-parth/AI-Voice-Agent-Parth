@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="/static/images/favicon.ico" type="image/x-icon" />
+  <link rel="stylesheet" href="/static/css/style.css?v=3" />
+  <title>Pricing • Chanakya AI</title>
+</head>
+<body>
+  <header class="topbar">
+    <a class="icon-btn" href="/" aria-label="Back" title="Back">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M15 18l-6-6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </a>
+    <h1 class="brand">Pricing</h1>
+  </header>
+
+  <main class="content">
+    <section class="tool-section">
+      <h2 style="margin:0 0 6px;">Simple plans</h2>
+      <p class="muted" style="margin:0;">Free includes <strong>2 analyses per calendar month</strong>. Upgrade to Pro for unlimited analyses.</p>
+    </section>
+
+    <section class="pricing-grid">
+      <div class="tool-section">
+        <h3 class="tool-title">Free</h3>
+        <div class="price">$0</div>
+        <ul class="muted" style="margin:0 0 12px 18px; padding:0;">
+          <li>2 analyses / month</li>
+          <li>All core features</li>
+        </ul>
+        <a class="btn" href="/">Continue on Free</a>
+      </div>
+
+      <div class="tool-section" style="border-color: rgba(77,163,255,0.35);">
+        <h3 class="tool-title">Pro</h3>
+        <div class="price">Unlimited</div>
+        <ul class="muted" style="margin:0 0 12px 18px; padding:0;">
+          <li>Unlimited analyses</li>
+          <li>Cancel anytime in Stripe Billing Portal</li>
+        </ul>
+        <button id="upgradeBtn" class="btn" type="button">Upgrade to Pro</button>
+        <small id="upgradeStatus" class="status"></small>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function(){
+      function ensureSessionId() {
+        const url = new URL(window.location.href);
+        let sid = url.searchParams.get('session_id');
+        if (!sid) {
+          sid = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now());
+          url.searchParams.set('session_id', sid);
+          window.history.replaceState({}, '', url.toString());
+        }
+        return sid;
+      }
+      const sessionId = ensureSessionId();
+      const btn = document.getElementById('upgradeBtn');
+      const status = document.getElementById('upgradeStatus');
+
+      async function startCheckout(){
+        if (!btn) return;
+        const prev = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = 'Redirecting…';
+        if (status) status.textContent = '';
+        try {
+          const res = await fetch('/api/stripe/checkout', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ session_id: sessionId })
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.detail?.message || data.detail || res.statusText);
+          if (!data.url) throw new Error('Missing checkout URL');
+          window.location.href = data.url;
+        } catch(e){
+          if (status) status.textContent = 'Upgrade error: ' + (e && e.message ? e.message : 'Unknown error');
+          btn.disabled = false;
+          btn.textContent = prev;
+        }
+      }
+      btn && btn.addEventListener('click', startCheckout);
+    })();
+  </script>
+</body>
+</html>

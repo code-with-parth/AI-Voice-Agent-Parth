@@ -91,6 +91,26 @@ TAVILY_API_KEY=your_tavily_key
 OPENWEATHER_API_KEY=your_openweather_key
 ```
 
+### Stripe Billing (optional)
+
+This repo includes an optional Stripe subscription flow to enforce **Free (2 analyses/month)** vs **Pro (unlimited)**.
+
+Required env vars (test mode supported):
+
+```
+STRIPE_SECRET_KEY=sk_test_...
+STRIPE_PRICE_ID=price_...
+STRIPE_WEBHOOK_SECRET=whsec_...
+STRIPE_SUCCESS_URL=http://localhost:8000/?checkout=success
+STRIPE_CANCEL_URL=http://localhost:8000/pricing?checkout=cancel
+STRIPE_PORTAL_RETURN_URL=http://localhost:8000/
+```
+
+Webhook endpoint:
+
+- Configure Stripe to send events to `POST /api/stripe/webhook`
+- Recommended events: `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`
+
 Notes:
 
 - For public deployments, users must enter their own keys via the in‑app Settings modal. Server keys are optional fallback for private/dev.
